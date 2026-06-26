@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Studio - AI Model Generator</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.4.0/model-viewer.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    
+    <style>
+        .drop-zone {
+            border: 2px dashed rgba(45, 212, 191, 0.3);
+            transition: all 0.3s ease;
+        }
+        .drop-zone:hover, .drop-zone.drag-over {
+            border-color: rgb(45, 212, 191);
+            background: rgba(45, 212, 191, 0.05);
+        }
+        .file-preview {
+            position: relative;
+            overflow: hidden;
+        }
+        .file-preview img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .file-preview .remove-btn {
+            position: absolute;
+            top: 4px;
+            right: 4px;
+            background: rgba(0,0,0,0.8);
+            border-radius: 50%;
+            width: 22px;
+            height: 22px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            z-index: 10;
+        }
+        .file-preview .remove-btn:hover {
+            background: rgba(220, 38, 38, 0.9);
+        }
+        model-viewer {
+            width: 100%;
+            height: 100%;
+            min-height: 400px;
+        }
+        .scrollbar-hide::-webkit-scrollbar {
+            display: none;
+        }
+        .scrollbar-hide {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            z-index: 9999;
+            animation: slideIn 0.3s ease;
+        }
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        .instruction-modal {
+            animation: fadeIn 0.2s ease;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        .search-btn {
+            transition: all 0.3s ease;
+        }
+        .search-btn:hover {
+            background: rgba(45, 212, 191, 0.15);
+            color: rgb(45, 212, 191);
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 h-screen overflow-hidden font-sans antialiased">
+
+    <!-- Navigation -->
+    <nav class="border-b border-slate-800 bg-slate-900/95 backdrop-blur-sm h-14 flex items-center px-4 z-50">
+        <div class="flex items-center justify-between w-full">
+            <div class="flex items-center space-x-3">
+                <div class="w-7 h-7 bg-gradient-to-r from-teal-400 to-emerald-400 rounded-lg flex items-center justify-center">
+                    <i class="fas fa-cube text-slate-900 text-sm"></i>
+                </div>
+                <span class="text-lg font-bold text-white">3D Studio</span>
+                <span class="text-xs bg-teal-500/20 text-teal-400 px-2 py-0.5 rounded-full">v3</span>
+            </div>
+            <div class="flex items-center space-x-2">
+                <button onclick="toggleInstructions()" 
+                        class="px-3 py-1.5 bg-teal-500/10 text-teal-400 text-sm rounded-lg flex items-center space-x-1.5 border border-teal-500/30 hover:bg-teal-500/20 transition">
+                    <i class="fas fa-book-open text-xs"></i>
+                    <span class="hidden sm:inline">How to Use</span>
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Instructions Modal -->
+    <div id="instructionsModal" class="hidden fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center">
+        <div class="bg-slate-800 rounded-xl p-6 max-w-md w-full border border-slate-700 instruction-modal mx-4">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-semibold text-white flex items-center">
+                    <i class="fas fa-book-open text-teal-400 mr-2"></i>
+                    How to Use
+                </h3>
+                <button onclick="toggleInstructions()" class="text-slate-400 hover:text-white">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="space-y-3 text-sm text-slate-300">
+                <div class="flex items-start space-x-3">
+                    <span class="w-6 h-6 bg-teal-500/20 text-teal-400 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0">1</span>
+                    <p>Upload at least <strong class="text-white">1 front view image</strong> (required)</p>
+                </div>
+                <div class="flex items-start space-x-3">
+                    <span class="w-6 h-6 bg-teal-500/20 text-teal-400 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0">2</span>
+                    <p>For best results, upload <strong class="text-white">2-4 views</strong> (front, back, left, right)</p>
+                </div>
+                <div class="flex items-start space-x-3">
+                    <span class="w-6 h-6 bg-teal-500/20 text-teal-400 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0">3</span>
+                    <p>Click <strong class="text-white">Generate 3D Model</strong></p>
+                </div>
+                <div class="flex items-start space-x-3">
+                    <span class="w-6 h-6 bg-teal-500/20 text-teal-400 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0">4</span>
+                    <p>Wait <strong class="text-white">30-120 seconds</strong> for processing</p>
+                </div>
+                <div class="flex items-start space-x-3">
+                    <span class="w-6 h-6 bg-teal-500/20 text-teal-400 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0">5</span>
+                    <p>View and interact with your <strong class="text-white">3D model</strong></p>
+                </div>
+            </div>
+            <button onclick="toggleInstructions()" 
+                    class="w-full mt-4 px-4 py-2 bg-teal-500 text-white rounded-lg hover:bg-teal-600 transition text-sm font-medium">
+                Got it!
+            </button>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="flex h-[calc(100vh-56px)]">
+        
+        <!-- LEFT SIDE -->
+        <div class="w-full lg:w-[45%] h-full overflow-y-auto scrollbar-hide bg-slate-900 border-r border-slate-800 p-4 lg:p-6">
+            
+            <div class="bg-slate-800 rounded-xl p-4 lg:p-6 border border-slate-700 mb-4">
+                <h2 class="text-lg font-semibold text-white mb-4 flex items-center">
+                    <i class="fas fa-upload text-teal-400 mr-2"></i>
+                    Upload Images
+                </h2>
+                
+                <form id="generationForm" class="space-y-4">
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-300 mb-1">
+                                Front View <span class="text-red-400">*</span>
+                            </label>
+                            <div id="drop-front" class="drop-zone border-2 border-dashed border-teal-500/30 rounded-lg p-3 text-center cursor-pointer hover:border-teal-400 transition bg-slate-900/50">
+                                <input type="file" name="front" accept="image/*" class="hidden" required>
+                                <div class="flex flex-col items-center">
+                                    <i class="fas fa-camera text-xl text-teal-400 mb-1"></i>
+                                    <span class="text-xs text-slate-400">Front view</span>
+                                </div>
+                            </div>
+                            <div id="preview-front" class="hidden mt-2 file-preview rounded-lg overflow-hidden border border-teal-500/30" style="height: 80px;">
+                                <img src="" alt="Front" class="w-full h-full object-cover">
+                                <div class="remove-btn" onclick="removeFile('front')">
+                                    <i class="fas fa-times text-white text-xs"></i>
+                                </div>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-300 mb-1">
+                                Back View <span class="text-slate-500 text-xs">(opt)</span>
+                            </label>
+                            <div id="drop-back" class="drop-zone border-2 border-dashed border-slate-700 rounded-lg p-3 text-center cursor-pointer hover:border-teal-400 transition bg-slate-900/50">
+                                <input type="file" name="back" accept="image/*" class="hidden">
+                                <div class="flex flex-col items-center">
+                                    <i class="fas fa-image text-xl text-slate-500 mb-1"></i>
+                                    <span class="text-xs text-slate-400">Back view</span>
+                                </div>
+                            </div>
+                            <div id="preview-back" class="hidden mt-2 file-preview rounded-lg overflow-hidden border border-slate-700" style="height: 80px;">
+                                <img src="" alt="Back" class="w-full h-full object-cover">
+                                <div class="remove-btn" onclick="removeFile('back')">
+                                    <i class="fas fa-times text-white text-xs"></i>
+                                </div>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-300 mb-1">
+                                Left View <span class="text-slate-500 text-xs">(opt)</span>
+                            </label>
+                            <div id="drop-left" class="drop-zone border-2 border-dashed border-slate-700 rounded-lg p-3 text-center cursor-pointer hover:border-teal-400 transition bg-slate-900/50">
+                                <input type="file" name="left" accept="image/*" class="hidden">
+                                <div class="flex flex-col items-center">
+                                    <i class="fas fa-image text-xl text-slate-500 mb-1"></i>
+                                    <span class="text-xs text-slate-400">Left view</span>
+                                </div>
+                            </div>
+                            <div id="preview-left" class="hidden mt-2 file-preview rounded-lg overflow-hidden border border-slate-700" style="height: 80px;">
+                                <img src="" alt="Left" class="w-full h-full object-cover">
+                                <div class="remove-btn" onclick="removeFile('left')">
+                                    <i class="fas fa-times text-white text-xs"></i>
+                                </div>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-300 mb-1">
+                                Right View <span class="text-slate-500 text-xs">(opt)</span>
+                            </label>
+                            <div id="drop-right" class="drop-zone border-2 border-dashed border-slate-700 rounded-lg p-3 text-center cursor-pointer hover:border-teal-400 transition bg-slate-900/50">
+                                <input type="file" name="right" accept="image/*" class="hidden">
+                                <div class="flex flex-col items-center">
+                                    <i class="fas fa-image text-xl text-slate-500 mb-1"></i>
+                                    <span class="text-xs text-slate-400">Right view</span>
+                                </div>
+                            </div>
+                            <div id="preview-right" class="hidden mt-2 file-preview rounded-lg overflow-hidden border border-slate-700" style="height: 80px;">
+                                <img src="" alt="Right" class="w-full h-full object-cover">
+                                <div class="remove-btn" onclick="removeFile('right')">
+                                    <i class="fas fa-times text-white text-xs"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button type="submit" id="submitBtn" 
+                            class="w-full py-3 px-4 bg-gradient-to-r from-teal-500 to-emerald-500 text-slate-950 font-bold rounded-lg shadow-lg hover:brightness-110 transition duration-200 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed text-sm">
+                        <i class="fas fa-cube mr-2"></i>
+                        Generate 3D Model
+                    </button>
+                </form>
+            </div>
+
+            <!-- Status Card -->
+            <div id="statusCard" class="hidden bg-slate-800 rounded-xl p-4 border border-slate-700 mb-4">
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="text-sm font-medium text-white flex items-center">
+                        <i class="fas fa-spinner fa-spin text-teal-400 mr-2"></i>
+                        Processing
+                    </h3>
+                    <span id="pipelineStatus" class="text-xs bg-amber-500/10 text-amber-400 px-2 py-1 rounded-full font-mono">QUEUED</span>
+                </div>
+                <div class="w-full bg-slate-900 rounded-full h-2 mb-3 overflow-hidden">
+                    <div id="progressBar" class="bg-gradient-to-r from-teal-400 to-emerald-400 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+                <div class="space-y-1 text-xs">
+                    <div class="flex justify-between text-slate-400">
+                        <span>Task ID:</span>
+                        <span id="taskIdDisplay" class="font-mono text-slate-300">-</span>
+                    </div>
+                    <div class="flex justify-between text-slate-400">
+                        <span>Status:</span>
+                        <span id="statusMessage" class="text-slate-300">Initializing...</span>
+                    </div>
+                    <div class="flex justify-between text-slate-400">
+                        <span>Time:</span>
+                        <span id="timeElapsed" class="text-slate-300">0s</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-slate-800/50 rounded-xl p-3 border border-slate-700">
+                <p class="text-xs text-slate-400">
+                    <i class="fas fa-lightbulb text-yellow-400 mr-1"></i>
+                    Upload at least 1 front view image. Use clean backgrounds for best results.
+                </p>
+            </div>
+        </div>
+
+        <!-- RIGHT SIDE: 3D Viewer -->
+        <div class="w-full lg:w-[55%] h-full flex flex-col bg-slate-950">
+            <div class="flex-1 relative">
+                <div id="emptyState" class="absolute inset-0 flex flex-col items-center justify-center z-10">
+                    <div class="text-6xl mb-4 text-slate-700">
+                        <i class="fas fa-cube"></i>
+                    </div>
+                    <p class="text-slate-400 font-medium text-lg">No model generated yet</p>
+                    <p class="text-xs text-slate-500 mt-1">Upload images on the left and click Generate</p>
+                </div>
+
+                <model-viewer id="modelViewer" 
+                              class="w-full h-full absolute inset-0 hidden"
+                              camera-controls 
+                              auto-rotate
+                              auto-rotate-delay="0"
+                              rotation-per-second="15deg"
+                              shadow-intensity="1"
+                              shadow-softness="0.8"
+                              exposure="1"
+                              environment-image="neutral"
+                              touch-action="pan-y">
+                </model-viewer>
+                
+                <div id="modelLabel" class="hidden absolute top-4 left-4 z-20 bg-slate-800/90 backdrop-blur-sm text-white text-xs px-3 py-1.5 rounded-lg border border-slate-700">
+                    <i class="fas fa-cube text-teal-400 mr-1"></i>
+                    <span id="modelLabelText">3D Model</span>
+                </div>
+            </div>
+
+            <div id="bottomControls" class="hidden bg-slate-900 border-t border-slate-800 p-3 lg:p-4">
+                <div class="flex space-x-2">
+                    <a id="downloadBtn" href="#" download 
+                       class="flex-1 px-3 py-2 bg-teal-500 text-white text-xs text-center rounded-lg hover:bg-teal-600 transition font-medium">
+                        <i class="fas fa-download mr-1"></i> Download .GLB
+                    </a>
+                    <button onclick="generateNew()" 
+                            class="px-3 py-2 bg-slate-700 text-white text-xs rounded-lg hover:bg-slate-600 transition">
+                        <i class="fas fa-plus mr-1"></i> New
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" class="hidden toast bg-slate-800 border border-slate-700 text-white px-4 py-3 rounded-lg shadow-lg text-sm">
+        <span id="toastMessage"></span>
+    </div>
+
+    <script>
+        const CONFIG = {
+            pollingInterval: 3000,
+            maxPollingAttempts: 120,
+            maxFileSize: 10 * 1024 * 1024,
+        };
+
+        const state = {
+            taskId: null,
+            isProcessing: false,
+            startTime: null,
+            currentModelUrl: localStorage.getItem('currentModelUrl') || null,
+            pollInterval: null,
+        };
+
+        const viewer = document.getElementById('modelViewer');
+        const emptyState = document.getElementById('emptyState');
+        const bottomControls = document.getElementById('bottomControls');
+        const modelLabel = document.getElementById('modelLabel');
+
+        function showToast(message, duration = 3000) {
+            const toast = document.getElementById('toast');
+            const toastMessage = document.getElementById('toastMessage');
+            toastMessage.textContent = message;
+            toast.classList.remove('hidden');
+            setTimeout(() => {
+                toast.classList.add('hidden');
+            }, duration);
+        }
+
+        function toggleInstructions() {
+            document.getElementById('instructionsModal').classList.toggle('hidden');
+        }
+
+        document.addEventListener('click', (e) => {
+            if (e.target === document.getElementById('instructionsModal')) {
+                toggleInstructions();
+            }
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                document.getElementById('instructionsModal').classList.add('hidden');
+            }
+        });
+
+        // File upload handlers
+        const uploadViews = ['front', 'back', 'left', 'right'];
+
+        uploadViews.forEach(view => {
+            const dropZone = document.getElementById(`drop-${view}`);
+            if (!dropZone) return;
+            
+            const fileInput = dropZone.querySelector('input[type="file"]');
+            
+            dropZone.addEventListener('click', () => fileInput.click());
+            
+            dropZone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                dropZone.classList.add('drag-over');
+            });
+            
+            dropZone.addEventListener('dragleave', () => {
+                dropZone.classList.remove('drag-over');
+            });
+            
+            dropZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('drag-over');
+                if (e.dataTransfer.files.length) {
+                    fileInput.files = e.dataTransfer.files;
+                    handleFileSelect(view);
+                }
+            });
+            
+            fileInput.addEventListener('change', () => handleFileSelect(view));
+        });
+
+        function handleFileSelect(view) {
+            const fileInput = document.querySelector(`input[name="${view}"]`);
+            const file = fileInput.files[0];
+            
+            if (!file) return;
+            
+            if (file.size > CONFIG.maxFileSize) {
+                showToast(`File too large. Max: ${CONFIG.maxFileSize / (1024*1024)}MB`);
+                fileInput.value = '';
+                return;
+            }
+            
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const preview = document.getElementById(`preview-${view}`);
+                const img = preview.querySelector('img');
+                img.src = e.target.result;
+                preview.classList.remove('hidden');
+                document.getElementById(`drop-${view}`).classList.add('hidden');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function removeFile(view) {
+            const fileInput = document.querySelector(`input[name="${view}"]`);
+            fileInput.value = '';
+            document.getElementById(`preview-${view}`).classList.add('hidden');
+            document.getElementById(`drop-${view}`).classList.remove('hidden');
+        }
+
+        // API Functions
+        async function generateModel(formData) {
+            const response = await fetch('/api/generate', {
+                method: 'POST',
+                body: formData,
+            });
+            
+            if (!response.ok) {
+                const errorData = await response.json().catch(() => ({}));
+                throw new Error(errorData.error || `HTTP error! status: ${response.status}`);
+            }
+            
+            return await response.json();
+        }
+
+        async function checkTaskStatus(taskId) {
+            const response = await fetch(`/api/task/${taskId}`);
+            if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+            }
+            return await response.json();
+        }
+
+        function updateProgress(progress, status, message) {
+            document.getElementById('progressBar').style.width = `${Math.min(100, progress)}%`;
+            document.getElementById('pipelineStatus').textContent = status;
+            
+            const statusColors = {
+                'QUEUED': 'bg-amber-500/10 text-amber-400',
+                'PROCESSING': 'bg-blue-500/10 text-blue-400',
+                'SUCCESS': 'bg-emerald-500/10 text-emerald-400',
+                'FAILED': 'bg-red-500/10 text-red-400',
+            };
+            
+            document.getElementById('pipelineStatus').className = 
+                `text-xs ${statusColors[status] || 'bg-slate-500/10 text-slate-400'} px-2 py-1 rounded-full font-mono`;
+            
+            if (message) {
+                document.getElementById('statusMessage').textContent = message;
+            }
+        }
+
+        async function pollTaskStatus(taskId) {
+            let attempts = 0;
+            
+            if (state.pollInterval) {
+                clearInterval(state.pollInterval);
+            }
+            
+            state.pollInterval = setInterval(async () => {
+                try {
+                    attempts++;
+                    const data = await checkTaskStatus(taskId);
+                    
+                    if (state.startTime) {
+                        const elapsed = Math.floor((Date.now() - state.startTime) / 1000);
+                        document.getElementById('timeElapsed').textContent = `${elapsed}s`;
+                    }
+                    
+                    document.getElementById('taskIdDisplay').textContent = taskId;
+                    
+                    if (data.status === 'success') {
+                        clearInterval(state.pollInterval);
+                        state.pollInterval = null;
+                        state.isProcessing = false;
+                        
+                        updateProgress(100, 'SUCCESS', 'Model generated!');
+                        
+                        const submitBtn = document.getElementById('submitBtn');
+                        submitBtn.disabled = false;
+                        submitBtn.innerHTML = '<i class="fas fa-cube mr-2"></i> Generate 3D Model';
+                        
+                        if (data.result && data.result.model) {
+                            state.currentModelUrl = data.result.model;
+                            localStorage.setItem('currentModelUrl', data.result.model);
+                            state.taskId = taskId;
+                            localStorage.setItem('currentTaskId', taskId);
+                            
+                            loadModelInViewer();
+                        }
+                        
+                        document.getElementById('statusCard').classList.add('hidden');
+                        showToast('✅ 3D model generated successfully!');
+                        return;
+                    }
+                    
+                    if (data.status === 'failed') {
+                        clearInterval(state.pollInterval);
+                        state.pollInterval = null;
+                        state.isProcessing = false;
+                        updateProgress(100, 'FAILED', 'Generation failed.');
+                        document.getElementById('submitBtn').disabled = false;
+                        document.getElementById('submitBtn').innerHTML = '<i class="fas fa-cube mr-2"></i> Generate 3D Model';
+                        showToast('❌ Generation failed. Please try again.');
+                        return;
+                    }
+                    
+                    const progress = data.progress || Math.min(95, Math.floor((attempts / CONFIG.maxPollingAttempts) * 100));
+                    const statusText = data.status === 'queued' ? 'QUEUED' : 'PROCESSING';
+                    updateProgress(progress, statusText, data.message || 'Processing...');
+                    
+                } catch (error) {
+                    console.error('Polling error:', error);
+                    if (attempts >= CONFIG.maxPollingAttempts) {
+                        clearInterval(state.pollInterval);
+                        state.pollInterval = null;
+                        state.isProcessing = false;
+                        updateProgress(100, 'FAILED', 'Timed out.');
+                        document.getElementById('submitBtn').disabled = false;
+                        document.getElementById('submitBtn').innerHTML = '<i class="fas fa-cube mr-2"></i> Generate 3D Model';
+                        showToast('⚠️ Generation timed out. Please try again.');
+                    }
+                }
+            }, CONFIG.pollingInterval);
+        }
+
+        // Form Submit
+        document.getElementById('generationForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            if (state.isProcessing) return;
+            
+            const frontInput = document.querySelector('input[name="front"]');
+            if (!frontInput || !frontInput.files || !frontInput.files[0]) {
+                showToast('⚠️ Please upload a front view image.');
+                return;
+            }
+            
+            const formData = new FormData(e.target);
+            
+            document.getElementById('statusCard').classList.remove('hidden');
+            updateProgress(5, 'QUEUED', 'Initializing...');
+            
+            state.isProcessing = true;
+            const submitBtn = document.getElementById('submitBtn');
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> Processing...';
+            
+            try {
+                state.startTime = Date.now();
+                document.getElementById('timeElapsed').textContent = '0s';
+                
+                const response = await generateModel(formData);
+                
+                if (response.success && response.task_id) {
+                    state.taskId = response.task_id;
+                    updateProgress(20, 'PROCESSING', 'Processing images...');
+                    await pollTaskStatus(response.task_id);
+                } else {
+                    throw new Error(response.error || 'Failed to create task');
+                }
+                
+            } catch (error) {
+                console.error('Error:', error);
+                updateProgress(100, 'FAILED', `Error: ${error.message}`);
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = '<i class="fas fa-cube mr-2"></i> Generate 3D Model';
+                state.isProcessing = false;
+                showToast('❌ ' + error.message);
+            }
+        });
+
+        // Model Viewer Functions
+        function loadModelInViewer() {
+            const modelUrl = state.currentModelUrl || localStorage.getItem('currentModelUrl');
+            
+            if (modelUrl && viewer) {
+                console.log('Loading model:', modelUrl);
+                
+                viewer.setAttribute('src', '');
+                setTimeout(() => {
+                    viewer.setAttribute('src', modelUrl);
+                }, 100);
+                
+                viewer.classList.remove('hidden');
+                emptyState.classList.add('hidden');
+                bottomControls.classList.remove('hidden');
+                modelLabel.classList.remove('hidden');
+                
+                const taskId = state.taskId || localStorage.getItem('currentTaskId');
+                document.getElementById('modelLabelText').textContent = 
+                    taskId ? 'Model: ' + taskId.slice(0, 8) + '...' : '3D Model';
+                
+                const downloadBtn = document.getElementById('downloadBtn');
+                downloadBtn.href = modelUrl;
+                downloadBtn.download = modelUrl.split('/').pop() || 'model.glb';
+            }
+        }
+
+        function loadSavedModel() {
+            const modelUrl = localStorage.getItem('currentModelUrl');
+            if (modelUrl && viewer) {
+                viewer.setAttribute('src', modelUrl);
+                viewer.classList.remove('hidden');
+                emptyState.classList.add('hidden');
+                bottomControls.classList.remove('hidden');
+                modelLabel.classList.remove('hidden');
+                
+                const taskId = localStorage.getItem('currentTaskId');
+                document.getElementById('modelLabelText').textContent = 
+                    taskId ? 'Model: ' + taskId.slice(0, 8) + '...' : '3D Model';
+                
+                const downloadBtn = document.getElementById('downloadBtn');
+                downloadBtn.href = modelUrl;
+                downloadBtn.download = modelUrl.split('/').pop() || 'model.glb';
+            }
+        }
+
+        viewer.addEventListener('load', () => {
+            console.log('✅ 3D model loaded successfully');
+        });
+
+        viewer.addEventListener('error', (error) => {
+            console.error('❌ Error loading model:', error);
+            showToast('Failed to load 3D model. Please try again.');
+        });
+
+        function generateNew() {
+            document.querySelector('.scrollbar-hide').scrollTo({ top: 0, behavior: 'smooth' });
+            document.getElementById('generationForm').reset();
+            document.getElementById('statusCard').classList.add('hidden');
+            
+            uploadViews.forEach(view => {
+                document.getElementById(`preview-${view}`).classList.add('hidden');
+                document.getElementById(`drop-${view}`).classList.remove('hidden');
+            });
+            
+            if (state.pollInterval) {
+                clearInterval(state.pollInterval);
+                state.pollInterval = null;
+            }
+            state.isProcessing = false;
+            showToast('🔄 Ready for new generation');
+        }
+
+        // Initialize
+        (function init() {
+            loadSavedModel();
+            console.log('🚀 3D Studio Ready (Tripo v3)');
+            
+            fetch('/api/health')
+                .then(res => res.json())
+                .then(data => {
+                    if (data.api_key_configured) {
+                        console.log('✅ API Key configured');
+                    } else {
+                        console.warn('⚠️ No API Key configured');
+                        showToast('⚠️ API Key not configured. Add TRIPO_API_KEY to .env', 5000);
+                    }
+                })
+                .catch(err => console.error('Health check failed:', err));
+        })();
+    </script>
+</body>
+</html>
